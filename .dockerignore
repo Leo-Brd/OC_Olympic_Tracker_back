@@ -1,0 +1,23 @@
+# Fichiers générés (recréés dans l'image)
+.gradle
+build
+bin
+src/main/java-generated
+
+# Configuration locale et secrets
+.env*
+.vscode
+.idea
+
+# Fichiers inutiles au build
+.git
+.gitignore
+db
+k8s
+values.tpl.yaml
+system.properties
+README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+*.log
