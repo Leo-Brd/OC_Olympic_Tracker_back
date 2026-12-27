@@ -21,3 +21,4 @@ Dockerfile
 .dockerignore
 docker-compose.yml
 *.log
+test-results

@@ -39,3 +39,5 @@ out/
 ### OpenAPI Generator ###
 .openapi-generator/
 java-generated/
+# Rapports de tests (run-tests.sh)
+/test-results
