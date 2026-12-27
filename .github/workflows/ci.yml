@@ -1,0 +1,90 @@
+# Workflow CI générique : le même fichier sert pour l'application Angular (npm)
+# et pour l'API Java (Gradle). Le type de projet est détecté automatiquement.
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Droits minimaux du GITHUB_TOKEN : lecture du code uniquement
+permissions:
+  contents: read
+
+# Annule une exécution en cours si un nouveau commit arrive sur la même branche
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  JAVA_VERSION: "21"
+  JAVA_DISTRIBUTION: temurin
+
+jobs:
+  test:
+    name: Tests unitaires
+    runs-on: ubuntu-latest
+    # Exposé pour les futurs jobs (build, release...)
+    outputs:
+      project-type: ${{ steps.detect.outputs.type }}
+
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v7
+
+      - name: Détection du type de projet
+        id: detect
+        run: |
+          if [ -f package.json ]; then
+            echo "type=node" >> "$GITHUB_OUTPUT"
+          elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then
+            echo "type=gradle" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Type de projet non reconnu (ni package.json, ni build.gradle)"
+            exit 1
+          fi
+
+      # ---------- Projet Node.js / Angular ----------
+      - name: Installation de Node.js
+        if: steps.detect.outputs.type == 'node'
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm # cache du dossier ~/.npm, clé basée sur package-lock.json
+
+      - name: Installation des dépendances npm
+        if: steps.detect.outputs.type == 'node'
+        run: npm ci
+
+      # ---------- Projet Java / Gradle ----------
+      - name: Installation du JDK
+        if: steps.detect.outputs.type == 'gradle'
+        uses: actions/setup-java@v6
+        with:
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle # cache des dépendances et du wrapper Gradle
+
+      # ---------- Commun ----------
+      - name: Exécution des tests
+        run: ./run-tests.sh
+
+      # Les étapes suivantes s'exécutent même si des tests échouent
+      - name: Sauvegarde des rapports de tests
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ steps.detect.outputs.type }}
+          path: test-results/
+          if-no-files-found: warn
+
+      - name: Publication du rapport de tests
+        if: ${{ !cancelled() }}
+        uses: dorny/test-reporter@v3
+        with:
+          name: Rapport de tests (${{ steps.detect.outputs.type }})
+          path: test-results/*.xml
+          reporter: java-junit # format JUnit XML, compatible Karma et Gradle
